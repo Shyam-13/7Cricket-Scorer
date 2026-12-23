@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0A0C">
+  <title>7 — Every Run. Every Moment. Every Glory.</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FDE047'/%3E%3Cstop offset='1' stop-color='%23CA8A04'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='32' r='23' fill='none' stroke='%230A0A0C' stroke-width='2.5' stroke-dasharray='4 4' opacity='.28'/%3E%3Cpath d='M18 19h29l-2.5 8-14 23h-10l14-22H16z' fill='%230A0A0C'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- Branded Splash Loader -->
+  <div id="splashScreen" class="splash-screen" aria-hidden="true">
+    <div class="splash-logo" id="splashLogo"></div>
+    <div class="splash-tag">Every Run. Every Moment. Every Glory.</div>
+  </div>
+
+  <!-- Full-screen confetti / celebration canvas (non-blocking) -->
+  <canvas id="fxCanvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Kinetic Animation Overlay (FOUR / SIX / WICKET / OVER COMPLETE) -->
+  <div id="animOverlay" class="anim-overlay" aria-live="polite" aria-hidden="true"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Desktop Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand" data-nav="home" role="button" tabindex="0" aria-label="Go to Home">
+        <div class="brand-mark" id="brandMarkDesktop"></div>
+        <div class="brand-text">
+          <span class="brand-title">7</span>
+          <span class="brand-sub">Cricket Scorer</span>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-nav="home">
+          <span class="nav-icon" data-icon="home"></span>
+          <span>Home</span>
+        </button>
+        <button class="nav-item" data-nav="live" id="sideNavLive">
+          <span class="nav-icon" data-icon="activity"></span>
+          <span>Live Match</span>
+          <span class="live-pill hidden" id="sideLiveBadge">LIVE</span>
+        </button>
+        <button class="nav-item" data-nav="overs" id="sideNavOvers">
+          <span class="nav-icon" data-icon="layers"></span>
+          <span>Over History</span>
+        </button>
+        <button class="nav-item" data-nav="scorecard" id="sideNavScorecard">
+          <span class="nav-icon" data-icon="clipboard"></span>
+          <span>Scorecard</span>
+        </button>
+        <button class="nav-item" data-nav="history">
+          <span class="nav-icon" data-icon="trophy"></span>
+          <span>Match History</span>
+          <span class="count-pill hidden" id="sideHistoryCount">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-action" id="sidebarThemeBtn" title="Change Theme">
+          <span class="nav-icon" data-icon="palette"></span>
+          <span>Theme & Style</span>
+        </button>
+        <button class="sidebar-action" id="sidebarSoundBtn" title="Toggle Sound">
+          <span class="nav-icon" id="sidebarSoundIcon"></span>
+          <span id="sidebarSoundLabel">Sound On</span>
+        </button>
+        <button class="sidebar-action hidden" id="sidebarSettingsBtn" title="Match Settings">
+          <span class="nav-icon" data-icon="settings"></span>
+          <span>Match Settings</span>
+        </button>
+        <button class="sidebar-action primary" id="sidebarNewMatchBtn">
+          <span class="nav-icon" data-icon="plus"></span>
+          <span>New Match</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="main-wrap">
+      <!-- Top App Bar (primarily mobile + contextual actions) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn back-btn hidden" id="topbarBackBtn" aria-label="Back">
+            <span data-icon="chevronLeft"></span>
+          </button>
+          <div class="topbar-brand" data-nav="home" role="button" tabindex="0">
+            <div class="brand-mark sm" id="brandMarkMobile"></div>
+            <div class="topbar-title-wrap">
+              <h1 class="topbar-title" id="topbarTitle">7</h1>
+              <p class="topbar-sub" id="topbarSub">Every Run. Every Moment. Every Glory.</p>
+            </div>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button class="icon-btn" id="topbarThemeBtn" title="Theme Settings" aria-label="Theme Settings">
+            <span data-icon="palette"></span>
+          </button>
+          <button class="icon-btn hidden" id="topbarSettingsBtn" title="Match Settings" aria-label="Match Settings">
+            <span data-icon="settings"></span>
+          </button>
+          <button class="icon-btn" id="topbarSoundBtn" title="Toggle Sound" aria-label="Toggle Sound">
+            <span id="topbarSoundIcon"></span>
+          </button>
+          <button class="btn-chip hidden" id="topbarNewMatchBtn" title="Start New Match">
+            <span data-icon="plus"></span>
+            <span class="hide-xs">New</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic View Container -->
+      <main class="view-container" id="viewContainer">
+        <!-- HOME SCREEN -->
+        <section class="screen active" id="screen-home" data-screen="home"></section>
+
+        <!-- MATCH SETUP SCREEN -->
+        <section class="screen" id="screen-setup" data-screen="setup"></section>
+
+        <!-- TOSS SCREEN -->
+        <section class="screen" id="screen-toss" data-screen="toss"></section>
+
+        <!-- OPENERS SELECTION SCREEN (Detailed with players) -->
+        <section class="screen" id="screen-openers" data-screen="openers"></section>
+
+        <!-- LIVE SCORING SCREEN -->
+        <section class="screen" id="screen-live" data-screen="live"></section>
+
+        <!-- INNINGS BREAK SCREEN -->
+        <section class="screen" id="screen-break" data-screen="break"></section>
+
+        <!-- MATCH RESULT / CELEBRATION SCREEN -->
+        <section class="screen" id="screen-result" data-screen="result"></section>
+
+        <!-- OVER HISTORY SCREEN -->
+        <section class="screen" id="screen-overs" data-screen="overs"></section>
+
+        <!-- SCORECARD SCREEN -->
+        <section class="screen" id="screen-scorecard" data-screen="scorecard"></section>
+
+        <!-- MATCH HISTORY SCREEN -->
+        <section class="screen" id="screen-history" data-screen="history"></section>
+
+        <!-- HISTORICAL MATCH DETAIL SCREEN -->
+        <section class="screen" id="screen-history-detail" data-screen="history-detail"></section>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom App Navigation -->
+    <nav class="bottom-nav" id="bottomNav" aria-label="Mobile navigation">
+      <button class="bnav-item active" data-nav="home">
+        <span class="bnav-icon" data-icon="home"></span>
+        <span>Home</span>
+      </button>
+      <button class="bnav-item" data-nav="live" id="botNavLive">
+        <span class="bnav-icon" data-icon="activity"></span>
+        <span class="bnav-dot hidden" id="botLiveDot"></span>
+        <span>Live</span>
+      </button>
+      <button class="bnav-item" data-nav="overs" id="botNavOvers">
+        <span class="bnav-icon" data-icon="layers"></span>
+        <span>Overs</span>
+      </button>
+      <button class="bnav-item" data-nav="scorecard" id="botNavScorecard">
+        <span class="bnav-icon" data-icon="clipboard"></span>
+        <span>Card</span>
+      </button>
+      <button class="bnav-item" data-nav="history">
+        <span class="bnav-icon" data-icon="trophy"></span>
+        <span>History</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Reusable Modal Root -->
+  <div class="modal-backdrop hidden" id="modalBackdrop" role="dialog" aria-modal="true">
+    <div class="modal-sheet" id="modalSheet"></div>
+  </div>
+
+  <!-- Scripts (classic order for file:// + HTTP compatibility) -->
+  <script src="js/icons.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
