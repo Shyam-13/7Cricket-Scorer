@@ -80,7 +80,7 @@ A premium, modern, mobile-first **Cricket Scoring Web App** built with zero buil
 
 ```text
 5_Cricket_Score/
-├── score.html          # Main application entry point
+├── index.html          # Main application entry point
 ├── css/
 │   └── styles.css      # Responsive layout, 6 themes, 3D coin & animations
 ├── js/
@@ -104,7 +104,7 @@ No installation, server, or build step is required.
    ```bash
    git clone https://github.com/Shyam-13/7Cricket-Scorer.git
    ```
-2. Open `score.html` directly in any modern browser (Chrome, Edge, Safari, Firefox) on mobile, tablet, or desktop.
+2. Open `index.html` directly in any modern browser (Chrome, Edge, Safari, Firefox) on mobile, tablet, or desktop.
 3. Choose **Detailed Scoring** or **Quick Scoring**, pick your teams, flip the 3D coin, and start scoring!
 
 ---
