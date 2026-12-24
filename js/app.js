@@ -166,14 +166,8 @@
     updateSoundUI();
     updateNavBadges();
 
-    // Unregister any stale service workers so deployments always load fresh files
-    try {
-      if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(regs => {
-          regs.forEach(r => r.unregister());
-        }).catch(() => {});
-      }
-    } catch (e) {}
+    // Initialize PWA Service Worker, update notifications & optional Install App prompt
+    initPWA();
 
     // Preserve active screen on page reload (live match data stays safe in LocalStorage)
     let startScreen = 'home';
@@ -200,6 +194,164 @@
       setTimeout(() => splash.classList.add('hide'), 380);
       setTimeout(() => splash.remove(), 800);
     }
+  }
+
+  /* ---------------- PWA: INSTALL PROMPT, SERVICE WORKER & UPDATES ---------------- */
+  let deferredInstallPrompt = null;
+  let waitingSW = null;
+
+  function isStandaloneMode() {
+    try {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isIosSafari() {
+    const ua = window.navigator.userAgent || '';
+    const isIos = /iphone|ipad|ipod/i.test(ua);
+    const isSafari = /safari/i.test(ua) && !/crios|fxios|edgios|opios/i.test(ua);
+    return isIos && isSafari;
+  }
+
+  function setInstallButtonsVisible(show) {
+    const tb = document.getElementById('topbarInstallBtn');
+    const sb = document.getElementById('sidebarInstallBtn');
+    if (tb) tb.classList.toggle('hidden', !show);
+    if (sb) sb.classList.toggle('hidden', !show);
+  }
+
+  function openIosInstallModal() {
+    openModal(
+      '<div class="modal-head">' +
+        '<h3>Install 7 Cricket</h3>' +
+        '<button class="modal-close" id="iosInstClose">' + Icons.get('x') + '</button>' +
+      '</div>' +
+      '<p class="text-muted" style="margin:0 0 14px;font-size:13.5px;line-height:1.5">Install 7 Cricket on your iPhone for fullscreen scoring with no browser address bar.</p>' +
+      '<div class="pp-list">' +
+        '<div class="pp-section" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="badge badge-gold">1</span>' +
+          '<p>Tap the <strong>Share</strong> icon ' + Icons.get('share') + ' in Safari\'s toolbar.</p>' +
+        '</div>' +
+        '<div class="pp-section" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="badge badge-gold">2</span>' +
+          '<p>Scroll down and tap <strong>Add to Home Screen</strong>.</p>' +
+        '</div>' +
+        '<div class="pp-section" style="display:flex;align-items:center;gap:12px">' +
+          '<span class="badge badge-gold">3</span>' +
+          '<p>Tap <strong>Add</strong> — 7 Cricket opens fullscreen like a native app!</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="row mt-3"><button class="btn btn-primary" style="flex:1" id="iosInstDone">Got it</button></div>'
+    );
+    document.getElementById('iosInstClose').onclick = closeModal;
+    document.getElementById('iosInstDone').onclick = closeModal;
+  }
+
+  async function triggerInstallPrompt() {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          setInstallButtonsVisible(false);
+          FX.showToast('7 Cricket installed!');
+        }
+      } catch (e) {}
+      deferredInstallPrompt = null;
+    } else if (isIosSafari() && !isStandaloneMode()) {
+      openIosInstallModal();
+    }
+  }
+
+  function showUpdateBanner(worker) {
+    waitingSW = worker;
+    const banner = document.getElementById('pwaUpdateBanner');
+    if (banner) banner.classList.remove('hidden');
+  }
+
+  function initPWA() {
+    const tb = document.getElementById('topbarInstallBtn');
+    const sb = document.getElementById('sidebarInstallBtn');
+    if (tb) tb.addEventListener('click', triggerInstallPrompt);
+    if (sb) sb.addEventListener('click', triggerInstallPrompt);
+
+    const refreshBtn = document.getElementById('pwaUpdateRefreshBtn');
+    const dismissBtn = document.getElementById('pwaUpdateDismissBtn');
+    const banner = document.getElementById('pwaUpdateBanner');
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', () => {
+        if (waitingSW) {
+          waitingSW.postMessage({ type: 'SKIP_WAITING' });
+        } else {
+          window.location.reload();
+        }
+      });
+    }
+    if (dismissBtn && banner) {
+      dismissBtn.addEventListener('click', () => banner.classList.add('hidden'));
+    }
+
+    // Hide install UI if already running standalone
+    if (isStandaloneMode()) {
+      setInstallButtonsVisible(false);
+    } else if (isIosSafari()) {
+      setInstallButtonsVisible(true);
+    }
+
+    // Android Chrome Install App prompt
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (!isStandaloneMode()) setInstallButtonsVisible(true);
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      setInstallButtonsVisible(false);
+      FX.showToast('7 Cricket added to your home screen!');
+    });
+
+    // Register Service Worker only on HTTP(S) origins (keeps file:// error-free)
+    const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (!isSecure || !('serviceWorker' in navigator)) return;
+
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      .then((reg) => {
+        // If an updated worker is already waiting, prompt user immediately
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          showUpdateBanner(reg.waiting);
+        }
+
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdateBanner(newWorker);
+            }
+          });
+        });
+
+        // Check for updates when returning to the installed app & periodically
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+        setInterval(() => {
+          reg.update().catch(() => {});
+        }, 30 * 60 * 1000);
+      })
+      .catch(() => {});
   }
 
   function lockMobileZoom() {

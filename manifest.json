@@ -1,27 +1,38 @@
 {
-  "name": "7 Cricket — Cricket Scorer",
+  "name": "7 Cricket",
   "short_name": "7 Cricket",
-  "description": "Every Run. Every Moment. Fast, offline, mobile-first cricket scoring app.",
-  "start_url": "./index.html",
-  "scope": "./",
+  "description": "Every Run. Every Moment. Fast, offline-ready mobile cricket scoring app.",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#080B12",
   "theme_color": "#080B12",
   "categories": ["sports", "utilities"],
   "icons": [
     {
-      "src": "icons/icon-192.png",
+      "src": "/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "icons/icon-512.png",
+      "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

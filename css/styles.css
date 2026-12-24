@@ -4767,3 +4767,84 @@ input:focus, select:focus, textarea:focus {
     font-size: 13.5px;
   }
 }
+
+/* ============================================================================
+   PWA INSTALL BUTTON & NON-BLOCKING UPDATE BANNER
+   ============================================================================ */
+.pwa-install-btn {
+  border-color: rgba(245, 200, 66, 0.36) !important;
+  color: #F5C842 !important;
+}
+[data-theme="light"] .pwa-install-btn {
+  border-color: rgba(180, 83, 9, 0.35) !important;
+  color: #B45309 !important;
+}
+
+.pwa-update-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--topbar-h) + var(--safe-top) + 8px);
+  transform: translateX(-50%);
+  z-index: 220;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px 12px 10px 15px;
+  border-radius: 14px;
+  background: #192333;
+  border: 1px solid rgba(245, 200, 66, 0.42);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color: #F8FAFC;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pwa-update-banner.hidden {
+  display: none !important;
+}
+@media (min-width: 960px) {
+  .pwa-update-banner {
+    top: auto;
+    bottom: 20px;
+    left: auto;
+    right: 20px;
+    transform: none;
+  }
+}
+.pub-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pub-refresh-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #F8D358, #E5B425);
+  color: #080B12;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.pub-dismiss-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: #202B3B;
+  color: #94A3B8;
+  font-size: 17px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.pp-section svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  color: #F5C842;
+}
