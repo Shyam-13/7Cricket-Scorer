@@ -10,6 +10,7 @@
     LIVE: 'cricket_live_match',
     TEAMS: 'cricket_custom_teams',
     TEAMS_AB_MIGRATED: 'cricket_teams_ab_v1',
+    COMPACT_PAD_MIGRATED: 'cricket_compact_pad_v1',
     SETTINGS: 'cricket_settings',
     LEGACY: 'matches',
     MIGRATED: 'cricket_legacy_migrated_v1'
@@ -42,9 +43,9 @@
   /* ---- Settings ---- */
   const DEFAULT_BUTTON_VISIBILITY = {
     run_0: true, run_1: true, run_2: true, run_3: true,
-    run_4: true, run_5: true, run_6: true,
+    run_4: true, run_5: false, run_6: true,
     wicket: true,
-    wide: true, noball: true, bye: true, legbye: true,
+    wide: true, noball: true, bye: false, legbye: false,
     undo: true, end_innings: true
   };
 
@@ -63,8 +64,21 @@
   function loadSettings() {
     const saved = safeRead(KEYS.SETTINGS, {}) || {};
     const defaults = getDefaultSettings();
+    let vis = Object.assign({}, DEFAULT_BUTTON_VISIBILITY, saved.visibleButtons || {});
+    if (!safeRead(KEYS.COMPACT_PAD_MIGRATED, false)) {
+      vis.run_5 = false;
+      vis.bye = false;
+      vis.legbye = false;
+      safeWrite(KEYS.COMPACT_PAD_MIGRATED, true);
+      const next = Object.assign({}, defaults, saved, {
+        visibleButtons: vis,
+        customButtons: Array.isArray(saved.customButtons) ? saved.customButtons : []
+      });
+      safeWrite(KEYS.SETTINGS, next);
+      return next;
+    }
     return Object.assign({}, defaults, saved, {
-      visibleButtons: Object.assign({}, DEFAULT_BUTTON_VISIBILITY, saved.visibleButtons || {}),
+      visibleButtons: vis,
       customButtons: Array.isArray(saved.customButtons) ? saved.customButtons : []
     });
   }

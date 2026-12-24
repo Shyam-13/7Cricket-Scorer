@@ -166,19 +166,44 @@
     updateSoundUI();
     updateNavBadges();
 
-    // Always land on Home with a clean Resume banner if a match is in progress
-    navigate('home');
+    // Unregister any stale service workers so deployments always load fresh files
+    try {
+      if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          regs.forEach(r => r.unregister());
+        }).catch(() => {});
+      }
+    } catch (e) {}
+
+    // Preserve active screen on page reload (live match data stays safe in LocalStorage)
+    let startScreen = 'home';
+    try {
+      const savedScreen = sessionStorage.getItem('cricket_active_screen');
+      if (savedScreen && ['home', 'live', 'overs', 'scorecard', 'openers', 'break', 'result', 'history'].includes(savedScreen)) {
+        if ((savedScreen === 'live' || savedScreen === 'overs' || savedScreen === 'scorecard' || savedScreen === 'openers' || savedScreen === 'break' || savedScreen === 'result') && !liveMatch) {
+          startScreen = 'home';
+        } else if (savedScreen === 'live' && liveMatch) {
+          startScreen = liveMatch.phase === 'openers' ? 'openers'
+            : liveMatch.phase === 'break' ? 'break'
+            : liveMatch.phase === 'finished' ? 'result'
+            : 'live';
+        } else {
+          startScreen = savedScreen;
+        }
+      }
+    } catch (e) {}
+    navigate(startScreen);
 
     // Smoothly dismiss branded splash loader
     const splash = document.getElementById('splashScreen');
     if (splash) {
-      setTimeout(() => splash.classList.add('hide'), 520);
-      setTimeout(() => splash.remove(), 1000);
+      setTimeout(() => splash.classList.add('hide'), 380);
+      setTimeout(() => splash.remove(), 800);
     }
   }
 
   function lockMobileZoom() {
-    // Prevent multi-touch pinch zoom
+    // Only block multi-touch pinch zoom — never block single-finger scroll, taps, or pull-to-refresh
     document.addEventListener('touchstart', (e) => {
       if (e.touches && e.touches.length > 1) {
         e.preventDefault();
@@ -198,25 +223,7 @@
       }, { passive: false });
     });
 
-    // Prevent accidental double-tap zoom while keeping rapid scoring taps crisp
-    let lastTouchEnd = 0;
-    document.addEventListener('touchend', (e) => {
-      const target = e.target;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
-        return;
-      }
-      const now = Date.now();
-      if (now - lastTouchEnd <= 280) {
-        if (e.cancelable) e.preventDefault();
-        const btn = target && target.closest ? target.closest('button, a, [role="button"]') : null;
-        if (btn && !btn.disabled) {
-          btn.click();
-        }
-      }
-      lastTouchEnd = now;
-    }, { passive: false });
-
-    // Prevent Ctrl/Cmd + wheel or keyboard zoom shortcuts
+    // Prevent Ctrl/Cmd + wheel or zoom keyboard shortcuts (does NOT block F5 / Ctrl+R reload)
     document.addEventListener('wheel', (e) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
@@ -395,6 +402,11 @@
 
   function navigate(screen) {
     currentScreen = screen;
+    try {
+      if (['home', 'live', 'overs', 'scorecard', 'openers', 'break', 'result', 'history'].includes(screen)) {
+        sessionStorage.setItem('cricket_active_screen', screen);
+      }
+    } catch (e) {}
     document.body.classList.toggle('is-live-screen', screen === 'live');
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const target = document.getElementById('screen-' + screen);
@@ -1599,17 +1611,19 @@
           '</div>' +
 
           '<div class="current-over-card">' +
-            '<div class="co-head">' +
-              '<div class="co-title-wrap">' +
-                '<span class="co-ov-badge">OVER ' + co.number + '</span>' +
-                (co.bowlerName ? '<span class="co-bowler">' + esc(co.bowlerName) + '</span>' : '') +
+            '<div class="co-main-row">' +
+              '<div class="co-head">' +
+                '<div class="co-title-wrap">' +
+                  '<span class="co-ov-badge">OVER ' + co.number + '</span>' +
+                  (co.bowlerName ? '<span class="co-bowler">' + esc(co.bowlerName) + '</span>' : '') +
+                '</div>' +
+                '<span class="co-runs-pill mono"><strong>' + co.runs + '</strong> ' + (co.runs === 1 ? 'run' : 'runs') + '</span>' +
               '</div>' +
-              '<span class="co-runs-pill mono"><strong>' + co.runs + '</strong> ' + (co.runs === 1 ? 'run' : 'runs') + '</span>' +
-            '</div>' +
-            '<div class="ball-strip">' +
-              (co.deliveries.length
-                ? co.deliveries.map((d, i) => renderBallPill(d, i === co.deliveries.length - 1 ? 'latest' : '')).join('')
-                : '<span class="text-muted co-waiting">Waiting for first ball...</span>') +
+              '<div class="ball-strip">' +
+                (co.deliveries.length
+                  ? co.deliveries.map((d, i) => renderBallPill(d, i === co.deliveries.length - 1 ? 'latest' : '')).join('')
+                  : '<span class="text-muted co-waiting">Waiting for first ball...</span>') +
+              '</div>' +
             '</div>' +
             (prevOver ? (
               '<button class="co-prev-row" id="coPrevOverBtn" type="button">' +
@@ -2348,16 +2362,24 @@
 
   function buildKeypadHtml(inn, canScore) {
     const vb = settings.visibleButtons || Store.DEFAULT_BUTTON_VISIBILITY;
-    const runsHtml = [];
-    [0, 1, 2, 3, 4, 5, 6].forEach(r => {
+    const row1Html = [];
+    const row2Html = [];
+    [0, 1, 2, 3].forEach(r => {
       if (vb['run_' + r] !== false) {
-        const cls = r === 0 ? 'dot' : r === 4 ? 'four' : r === 6 ? 'six' : '';
-        const sub = r === 0 ? 'Dot' : r === 1 ? 'Run' : r === 4 ? 'Four' : r === 6 ? 'Six' : 'Runs';
-        runsHtml.push('<button class="pad-btn ' + cls + '" data-run="' + r + '" ' + (!canScore ? 'disabled' : '') + '>' + r + '<span class="sub">' + sub + '</span></button>');
+        const cls = r === 0 ? 'dot' : '';
+        const sub = r === 0 ? 'Dot' : r === 1 ? 'Run' : 'Runs';
+        row1Html.push('<button class="pad-btn ' + cls + '" data-run="' + r + '" ' + (!canScore ? 'disabled' : '') + '>' + r + '<span class="sub">' + sub + '</span></button>');
+      }
+    });
+    [4, 5, 6].forEach(r => {
+      if (vb['run_' + r] !== false) {
+        const cls = r === 4 ? 'four' : r === 6 ? 'six' : '';
+        const sub = r === 4 ? 'Four' : r === 6 ? 'Six' : 'Runs';
+        row2Html.push('<button class="pad-btn ' + cls + ' pad-key-lg" data-run="' + r + '" ' + (!canScore ? 'disabled' : '') + '>' + r + '<span class="sub">' + sub + '</span></button>');
       }
     });
     if (vb.wicket !== false) {
-      runsHtml.push('<button class="pad-btn wicket-key" id="wicketBtn" ' + (!canScore ? 'disabled' : '') + '>OUT<span class="sub">Wicket</span></button>');
+      row2Html.push('<button class="pad-btn wicket-key pad-key-lg" id="wicketBtn" ' + (!canScore ? 'disabled' : '') + '>OUT<span class="sub">Wicket</span></button>');
     }
 
     const extrasHtml = [];
@@ -2377,13 +2399,13 @@
     if (vb.undo !== false) ctrlsHtml.push('<button class="ctrl-btn" id="undoBtn" ' + (!liveMatch.undoStack.length ? 'disabled' : '') + '>' + Icons.get('undo') + ' Undo</button>');
     if (vb.end_innings !== false) ctrlsHtml.push('<button class="ctrl-btn end-inn" id="endInningsBtn">' + Icons.get('flag') + (inn.number === 1 ? ' End Innings' : ' End Match') + '</button>');
 
-    const hasAnyScoring = runsHtml.length > 0 || extrasHtml.length > 0 || customHtml.length > 0;
-    const runCols = Math.min(4, Math.max(2, runsHtml.length));
+    const hasAnyScoring = row1Html.length > 0 || row2Html.length > 0 || extrasHtml.length > 0 || customHtml.length > 0;
     const extCols = Math.min(4, Math.max(1, extrasHtml.length));
     const ctrlCols = Math.max(1, ctrlsHtml.length);
 
     return (
-      (runsHtml.length ? '<div class="runs-grid" style="grid-template-columns:repeat(' + runCols + ',1fr)">' + runsHtml.join('') + '</div>' : '') +
+      (row1Html.length ? '<div class="runs-grid pad-row-1" style="grid-template-columns:repeat(' + row1Html.length + ',1fr)">' + row1Html.join('') + '</div>' : '') +
+      (row2Html.length ? '<div class="runs-grid pad-row-2" style="grid-template-columns:repeat(' + row2Html.length + ',1fr)">' + row2Html.join('') + '</div>' : '') +
       (customHtml.length ? '<div class="custom-btns-grid" style="grid-template-columns:repeat(' + Math.min(3, customHtml.length) + ',1fr)">' + customHtml.join('') + '</div>' : '') +
       (extrasHtml.length ? '<div class="extras-grid" style="grid-template-columns:repeat(' + extCols + ',1fr)">' + extrasHtml.join('') + '</div>' : '') +
       (!hasAnyScoring ? (
