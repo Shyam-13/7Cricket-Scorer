@@ -11,7 +11,7 @@
   const FX = window.CricketFX;
   const esc = Icons.escapeHtml;
 
-  const OVER_PRESETS = [5, 8, 10, 12, 20];
+  const OVER_PRESETS = [8, 10, 12, 20];
   const SAMPLE_SQUAD_A = ['Aarav', 'Rohan', 'Vihaan', 'Kabir', 'Aditya', 'Dev', 'Karan', 'Arjun', 'Siddharth', 'Nikhil', 'Rahul'];
   const SAMPLE_SQUAD_B = ['Virat', 'Ishaan', 'Reyansh', 'Aryan', 'Dhruv', 'Pranav', 'Harsh', 'Kunal', 'Manav', 'Om', 'Yash'];
 
