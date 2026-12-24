@@ -1016,6 +1016,40 @@
     };
   }
 
+  function renameTeam(state, teamId, rawNewName) {
+    const newName = String(rawNewName || '').trim();
+    if (!state || !newName) return { ok: false, error: 'Team name cannot be empty.' };
+    let oldName = null;
+    if (state.team1 && state.team1.id === teamId) {
+      oldName = state.team1.name;
+      state.team1.name = newName;
+    } else if (state.team2 && state.team2.id === teamId) {
+      oldName = state.team2.name;
+      state.team2.name = newName;
+    } else {
+      return { ok: false, error: 'Team not found.' };
+    }
+
+    (state.innings || []).forEach(inn => {
+      if (!inn) return;
+      if (inn.battingTeam && inn.battingTeam.id === teamId) inn.battingTeam.name = newName;
+      if (inn.bowlingTeam && inn.bowlingTeam.id === teamId) inn.bowlingTeam.name = newName;
+    });
+
+    if (state.toss) {
+      if (state.toss.winnerId === teamId) state.toss.winnerName = newName;
+      if (oldName && state.toss.callerName === oldName) state.toss.callerName = newName;
+    }
+
+    if (state.result && !state.result.isTie && state.result.winnerId === teamId) {
+      state.result.winnerName = newName;
+      if (oldName && state.result.marginText && state.result.marginText.startsWith(oldName)) {
+        state.result.marginText = newName + state.result.marginText.slice(oldName.length);
+      }
+    }
+    return { ok: true, oldName, newName };
+  }
+
   global.CricketEngine = {
     DISMISSAL_TYPES,
     formatOvers,
@@ -1030,6 +1064,7 @@
     addPlayerToTeam,
     renamePlayerInTeam,
     removePlayerFromTeam,
+    renameTeam,
     replaceBatter,
     recordBonusRuns,
     swapStrike,

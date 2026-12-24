@@ -9,6 +9,7 @@
     MATCH_PREFIX: 'cricket_match_',
     LIVE: 'cricket_live_match',
     TEAMS: 'cricket_custom_teams',
+    TEAMS_AB_MIGRATED: 'cricket_teams_ab_v1',
     SETTINGS: 'cricket_settings',
     LEGACY: 'matches',
     MIGRATED: 'cricket_legacy_migrated_v1'
@@ -72,11 +73,18 @@
     return safeWrite(KEYS.SETTINGS, settings);
   }
 
-  /* ---- Teams (Defaults + Custom/Edited persisted) ---- */
+  /* ---- Teams (ONLY Team A & Team B defaults, editable names) ---- */
   function loadTeams() {
+    const defaults = global.CricketIcons.DEFAULT_TEAMS.map(t => Object.assign({}, t));
+    if (!safeRead(KEYS.TEAMS_AB_MIGRATED, false)) {
+      safeWrite(KEYS.TEAMS, defaults);
+      safeWrite(KEYS.TEAMS_AB_MIGRATED, true);
+      return defaults;
+    }
     const saved = safeRead(KEYS.TEAMS, null);
-    if (Array.isArray(saved) && saved.length > 0) return saved;
-    return global.CricketIcons.DEFAULT_TEAMS.map(t => Object.assign({}, t));
+    if (Array.isArray(saved) && saved.length === 2) return saved;
+    safeWrite(KEYS.TEAMS, defaults);
+    return defaults;
   }
 
   function saveTeams(teams) {

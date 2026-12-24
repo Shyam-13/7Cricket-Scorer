@@ -16,7 +16,7 @@
   const SAMPLE_SQUAD_B = ['Virat', 'Ishaan', 'Reyansh', 'Aryan', 'Dhruv', 'Pranav', 'Harsh', 'Kunal', 'Manav', 'Om', 'Yash'];
 
   const THEMES = [
-    { id: 'gold-yellow', name: 'Yellow Gold',  sub: '7 Signature',     swatch: 'linear-gradient(135deg,#07080B 40%,#FACC15 100%)', meta: '#07080B' },
+    { id: 'gold-yellow', name: '7 Dark Gold',  sub: 'Premium Default', swatch: 'linear-gradient(135deg,#080B12 42%,#F5C842 100%)', meta: '#080B12' },
     { id: 'dark-green',  name: 'Dark Green',   sub: 'Classic Cricket', swatch: 'linear-gradient(135deg,#060A13 45%,#10B981 100%)', meta: '#060A13' },
     { id: 'light',       name: 'Light Theme',  sub: 'Bright & Clean',  swatch: 'linear-gradient(135deg,#F8FAFC 45%,#10B981 100%)', meta: '#F1F5F9' },
     { id: 'dark-black',  name: 'Dark Black',   sub: 'AMOLED Pitch',    swatch: 'linear-gradient(135deg,#000000 50%,#22C55E 100%)', meta: '#000000' },
@@ -84,10 +84,14 @@
 
   // Toss draft
   let tossDraft = {
+    standalone: false,
+    style: 'heads-tails',
+    metal: 'gold',
     callerIndex: 1, // 1 or 2
-    call: 'HEADS',  // HEADS | TAILS
+    call: 'A',      // 'A' or 'B'
     flipping: false,
-    landed: null,   // HEADS | TAILS
+    landed: null,   // 'A' or 'B'
+    resultLabel: null,
     winnerId: null,
     winnerName: null,
     decision: null
@@ -158,6 +162,7 @@
     if (splashLogo) splashLogo.innerHTML = brandSvg;
 
     bindGlobalEvents();
+    lockMobileZoom();
     updateSoundUI();
     updateNavBadges();
 
@@ -170,6 +175,59 @@
       setTimeout(() => splash.classList.add('hide'), 520);
       setTimeout(() => splash.remove(), 1000);
     }
+  }
+
+  function lockMobileZoom() {
+    // Prevent multi-touch pinch zoom
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    document.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length > 1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    // Prevent iOS Safari pinch / gesture zoom
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+      document.addEventListener(evtName, (e) => {
+        e.preventDefault();
+      }, { passive: false });
+    });
+
+    // Prevent accidental double-tap zoom while keeping rapid scoring taps crisp
+    let lastTouchEnd = 0;
+    document.addEventListener('touchend', (e) => {
+      const target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTouchEnd <= 280) {
+        if (e.cancelable) e.preventDefault();
+        const btn = target && target.closest ? target.closest('button, a, [role="button"]') : null;
+        if (btn && !btn.disabled) {
+          btn.click();
+        }
+      }
+      lastTouchEnd = now;
+    }, { passive: false });
+
+    // Prevent Ctrl/Cmd + wheel or keyboard zoom shortcuts
+    document.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '-' || e.key === '=' || e.key === '0')) {
+        e.preventDefault();
+      }
+    });
   }
 
   function bindGlobalEvents() {
@@ -230,7 +288,7 @@
         navigate('home');
       }
     } else if (currentScreen === 'toss') {
-      navigate('setup');
+      navigate(tossDraft.standalone ? 'home' : 'setup');
     } else if (currentScreen === 'history-detail') {
       navigate('history');
     } else if (currentScreen === 'overs' || currentScreen === 'scorecard') {
@@ -316,9 +374,9 @@
     const backBtn = document.getElementById('topbarBackBtn');
 
     const map = {
-      home: { t: '7', s: 'Every Run. Every Moment. Every Glory.', back: false },
+      home: { t: '7 Cricket', s: 'Every Run. Every Moment.', back: false },
       setup: { t: setup.mode === 'detailed' ? 'Detailed Match Setup' : 'Quick Match Setup', s: setup.mode === 'detailed' ? 'Step ' + setup.step + ' of 2' : 'Teams & Overs', back: true },
-      toss: { t: 'Coin Toss', s: 'Decide Who Bats First', back: true },
+      toss: { t: 'Coin Toss', s: tossDraft.standalone ? 'Quick Coin Flip' : 'Decide Who Bats First', back: true },
       openers: { t: 'Select Openers', s: liveMatch ? ('Innings ' + liveMatch.currentInningsNumber) : '', back: false },
       live: { t: liveMatch ? (liveMatch.team1.name + ' vs ' + liveMatch.team2.name) : 'Live Match', s: liveMatch ? (liveMatch.mode === 'detailed' ? 'Detailed Scoring' : 'Quick Scoring') + ' • ' + liveMatch.totalOvers + ' Overs' : '', back: false },
       break: { t: 'Innings Break', s: 'First Innings Complete', back: false },
@@ -337,6 +395,7 @@
 
   function navigate(screen) {
     currentScreen = screen;
+    document.body.classList.toggle('is-live-screen', screen === 'live');
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const target = document.getElementById('screen-' + screen);
     if (target) target.classList.add('active');
@@ -369,6 +428,8 @@
     else if (screen === 'history-detail') renderHistoryDetail();
 
     window.scrollTo({ top: 0, behavior: 'instant' });
+    const vc = document.getElementById('viewContainer');
+    if (vc) vc.scrollTop = 0;
   }
 
   function persistLive() {
@@ -440,8 +501,6 @@
      ============================================================================ */
   function renderHome() {
     const container = document.getElementById('screen-home');
-    const allMatches = Store.listMatches();
-    const recent = allMatches.slice(0, 4);
 
     let resumeHtml = '';
     if (liveMatch && liveMatch.phase !== 'finished') {
@@ -457,79 +516,66 @@
             '</div>' +
           '</div>' +
           '<div class="resume-actions">' +
-            '<button class="btn btn-primary btn-sm" id="homeResumeBtn">' + Icons.get('play') + ' Resume Match</button>' +
-            '<button class="btn btn-danger btn-sm" id="homeDiscardBtn">' + Icons.get('trash') + '</button>' +
+            '<button class="btn btn-primary btn-sm" id="homeResumeBtn">' + Icons.get('play') + ' Resume</button>' +
+            '<button class="btn btn-danger btn-sm" id="homeDiscardBtn" aria-label="Discard match">' + Icons.get('trash') + '</button>' +
           '</div>' +
         '</div>';
     }
 
     container.innerHTML =
-      '<div class="home-hero">' +
-        '<svg class="hero-pitch-lines" viewBox="0 0 400 200" preserveAspectRatio="none">' +
-          '<ellipse cx="290" cy="110" rx="135" ry="90" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--emerald-400)"/>' +
-          '<rect x="278" y="65" width="24" height="90" rx="3" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--emerald-400)"/>' +
-        '</svg>' +
-        '<div class="hero-eyebrow">' + Icons.get('trophy') + ' 7 • Cricket Scoring App</div>' +
-        '<h2 class="hero-title">Every Run. Every Moment. <span>Every Glory.</span></h2>' +
-        '<p class="hero-desc">Choose Detailed Scoring for full player stats & strike rotation, or Quick Scoring for instant runs and overs tracking.</p>' +
-        '<div class="hero-stats">' +
-          '<div class="hero-stat"><strong>' + allMatches.length + '</strong><span>Saved Matches</span></div>' +
-          '<div class="hero-stat"><strong>' + teams.length + '</strong><span>Teams Ready</span></div>' +
-          '<div class="hero-stat"><strong>100%</strong><span>Offline Local</span></div>' +
+      '<div class="home-minimal">' +
+        '<div class="home-welcome">' +
+          '<h2 class="welcome-title">Every Run. Every Moment.</h2>' +
+          '<p class="welcome-sub">Your cricket scoring companion.</p>' +
         '</div>' +
-      '</div>' +
 
-      resumeHtml +
+        resumeHtml +
 
-      '<div class="section-header">' +
-        '<h3 class="section-title">' + Icons.get('zap') + ' Start New Match</h3>' +
-      '</div>' +
+        '<div class="mode-list-minimal">' +
+          '<div class="mode-card-min detailed" id="pickDetailedMode" role="button" tabindex="0">' +
+            '<div class="mcm-head">' +
+              '<div class="mcm-icon">' + Icons.get('clipboard') + '</div>' +
+              '<div class="mcm-text">' +
+                '<h3>Detailed Scoring</h3>' +
+                '<p>Complete match scoring with player statistics.</p>' +
+              '</div>' +
+            '</div>' +
+            '<button class="btn btn-primary btn-block mcm-btn" type="button">Start Match ' + Icons.get('arrowRight') + '</button>' +
+          '</div>' +
 
-      '<div class="mode-grid">' +
-        '<button class="mode-card detailed" id="pickDetailedMode">' +
-          '<div class="mode-top">' +
-            '<div class="mode-icon">' + Icons.get('clipboard') + '</div>' +
-            '<span class="badge badge-emerald">Recommended</span>' +
+          '<div class="mode-card-min quick" id="pickQuickMode" role="button" tabindex="0">' +
+            '<div class="mcm-head">' +
+              '<div class="mcm-icon">' + Icons.get('zap') + '</div>' +
+              '<div class="mcm-text">' +
+                '<h3>Quick Scoring</h3>' +
+                '<p>Simple and fast cricket scoring.</p>' +
+              '</div>' +
+            '</div>' +
+            '<button class="btn btn-secondary btn-block mcm-btn" type="button">Start Match ' + Icons.get('arrowRight') + '</button>' +
           '</div>' +
-          '<div>' +
-            '<h3 class="mode-title">Detailed Scoring</h3>' +
-            '<p class="mode-desc">Complete live match tracking with optional player rosters, striker stats, bowler economy, strike rotation & full scorecard.</p>' +
-          '</div>' +
-          '<div class="mode-features">' +
-            '<span class="mode-feat">' + Icons.get('check') + ' Player Stats</span>' +
-            '<span class="mode-feat">' + Icons.get('check') + ' Strike Rotation</span>' +
-            '<span class="mode-feat">' + Icons.get('check') + ' Coin Toss</span>' +
-            '<span class="mode-feat">' + Icons.get('check') + ' Full Scorecard</span>' +
-          '</div>' +
-          '<div class="mode-cta"><span>Setup Detailed Match</span>' + Icons.get('arrowRight') + '</div>' +
-        '</button>' +
-
-        '<button class="mode-card quick" id="pickQuickMode">' +
-          '<div class="mode-top">' +
-            '<div class="mode-icon">' + Icons.get('zap') + '</div>' +
-            '<span class="badge badge-cyan">Fast Mode</span>' +
-          '</div>' +
-          '<div>' +
-            '<h3 class="mode-title">Quick Scoring</h3>' +
-            '<p class="mode-desc">Zero setup hassle. Jump straight in to calculate runs, wickets, extras, overs, target chase, and match results.</p>' +
-          '</div>' +
-          '<div class="mode-features">' +
-            '<span class="mode-feat">' + Icons.get('check') + ' 0–6 Runs</span>' +
-            '<span class="mode-feat">' + Icons.get('check') + ' Wd / Nb / Bye</span>' +
-            '<span class="mode-feat">' + Icons.get('check') + ' Auto Target</span>' +
-            '<span class="mode-feat">' + Icons.get('check') + ' No Player Setup</span>' +
-          '</div>' +
-          '<div class="mode-cta"><span>Start Quick Match</span>' + Icons.get('arrowRight') + '</div>' +
-        '</button>' +
-      '</div>' +
-
-      (recent.length ? (
-        '<div class="section-header">' +
-          '<h3 class="section-title">' + Icons.get('trophy') + ' Recent Matches</h3>' +
-          '<button class="mini-action" id="homeViewAllHistory">View All ' + Icons.get('chevronRight') + '</button>' +
         '</div>' +
-        '<div class="home-recent-list">' + recent.map(m => renderMatchCardHtml(m, true)).join('') + '</div>'
-      ) : '');
+
+        '<div class="toss-quick-card" id="homeQuickToss" role="button" tabindex="0" aria-label="Open quick coin toss">' +
+          '<div class="tqc-left">' +
+            '<div class="tqc-icon">' + Icons.get('coin') + '</div>' +
+            '<div class="tqc-text">' +
+              '<h3>Coin Toss</h3>' +
+              '<p>Quick 3D coin flip anytime.</p>' +
+            '</div>' +
+          '</div>' +
+          '<span class="tqc-cta">Flip ' + Icons.get('arrowRight') + '</span>' +
+        '</div>' +
+
+        '<footer class="home-credit">' +
+          '<span class="hc-text">Developed &amp; Designed by <a href="https://shyamvachhani.com" target="_blank" rel="noopener noreferrer" class="hc-name">Shyam Vachhani</a></span>' +
+          '<span class="hc-sep">•</span>' +
+          '<span class="hc-links">' +
+            '<a href="https://shyamvachhani.com" target="_blank" rel="noopener noreferrer" class="hc-link">shyamvachhani.com</a>' +
+            '<span class="hc-dot">•</span>' +
+            '<button type="button" class="hc-policy-btn" id="homePrivacyBtn">Privacy Policy</button>' +
+          '</span>' +
+        '</footer>' +
+      '</div>';
 
     document.getElementById('pickDetailedMode').onclick = () => {
       setup = resetSetupDraft('detailed');
@@ -539,6 +585,11 @@
       setup = resetSetupDraft('quick');
       navigate('setup');
     };
+    document.getElementById('homeQuickToss').onclick = () => {
+      AudioFX.playTap();
+      startStandaloneToss();
+    };
+    document.getElementById('homePrivacyBtn').onclick = openPrivacyPolicyModal;
 
     const resumeBtn = document.getElementById('homeResumeBtn');
     if (resumeBtn) {
@@ -566,11 +617,6 @@
         );
       };
     }
-
-    const viewAllBtn = document.getElementById('homeViewAllHistory');
-    if (viewAllBtn) viewAllBtn.onclick = () => navigate('history');
-
-    bindMatchCardButtons(container);
   }
 
   /* ============================================================================
@@ -594,48 +640,33 @@
       container.innerHTML =
         '<div class="setup-card-wrap">' +
           stepperHtml +
-          '<div class="selected-vs-bar">' +
-            '<div class="vs-slot">' +
-              Icons.renderAvatar(t1, 'md') +
-              '<div style="min-width:0">' +
-                '<div class="vs-slot-label text-emerald">Team 1</div>' +
-                '<div class="vs-slot-name">' + esc(t1.name) + '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div class="vs-circle">VS</div>' +
-            '<div class="vs-slot right">' +
-              Icons.renderAvatar(t2, 'md') +
-              '<div style="min-width:0">' +
-                '<div class="vs-slot-label text-cyan">Team 2</div>' +
-                '<div class="vs-slot-name">' + esc(t2.name) + '</div>' +
-              '</div>' +
-            '</div>' +
-          '</div>' +
-
           '<div class="card">' +
             '<div class="section-header">' +
-              '<h3 class="section-title">' + Icons.get('shield') + ' Select Two Teams</h3>' +
+              '<h3 class="section-title">' + Icons.get('shield') + ' Teams</h3>' +
               '<button class="mini-action" id="swapTeamsBtn">' + Icons.get('swap') + ' Swap</button>' +
             '</div>' +
-            '<p class="text-muted" style="font-size:12.5px;margin:-4px 0 12px">Tap a team card to assign Team 1 or Team 2. Tap the edit icon to rename or recolor.</p>' +
+            '<p class="text-muted" style="font-size:12.5px;margin:-4px 0 14px">Tap the pencil icon next to either team to rename it anytime.</p>' +
 
-            '<div class="teams-grid">' +
-              teams.map(t => {
-                const isT1 = t.id === setup.team1Id;
-                const isT2 = t.id === setup.team2Id;
-                return (
-                  '<div class="team-select-card ' + (isT1 ? 'selected-1' : isT2 ? 'selected-2' : '') + '" data-pick-team="' + esc(t.id) + '" role="button" tabindex="0">' +
-                    (isT1 ? '<span class="team-slot-tag t1">TEAM 1</span>' : isT2 ? '<span class="team-slot-tag t2">TEAM 2</span>' : '') +
-                    '<button class="team-card-edit" data-edit-team="' + esc(t.id) + '" title="Edit team">' + Icons.get('edit') + '</button>' +
-                    Icons.renderAvatar(t, 'lg') +
-                    '<div class="team-card-name">' + esc(t.name) + '</div>' +
-                  '</div>'
-                );
-              }).join('') +
-              '<button class="team-add-card" id="addCustomTeamBtn">' +
-                '<div class="plus-circle">' + Icons.get('plus') + '</div>' +
-                '<span>Add Custom Team</span>' +
-              '</button>' +
+            '<div class="team-ab-bar">' +
+              '<div class="team-ab-slot">' +
+                Icons.renderAvatar(t1, 'lg') +
+                '<div class="team-ab-role text-emerald">Default Batting</div>' +
+                '<div class="team-ab-name-row">' +
+                  '<span class="team-ab-name">' + esc(t1.name) + '</span>' +
+                  '<button class="team-edit-pencil" data-edit-team="' + esc(t1.id) + '" title="Edit ' + esc(t1.name) + '" aria-label="Edit ' + esc(t1.name) + '">' + Icons.get('edit') + '</button>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="vs-circle team-ab-vs">VS</div>' +
+
+              '<div class="team-ab-slot">' +
+                Icons.renderAvatar(t2, 'lg') +
+                '<div class="team-ab-role text-cyan">Default Bowling</div>' +
+                '<div class="team-ab-name-row">' +
+                  '<span class="team-ab-name">' + esc(t2.name) + '</span>' +
+                  '<button class="team-edit-pencil" data-edit-team="' + esc(t2.id) + '" title="Edit ' + esc(t2.name) + '" aria-label="Edit ' + esc(t2.name) + '">' + Icons.get('edit') + '</button>' +
+                '</div>' +
+              '</div>' +
             '</div>' +
           '</div>' +
 
@@ -658,24 +689,6 @@
           '</div>' +
         '</div>';
 
-      // Bind team picks
-      container.querySelectorAll('[data-pick-team]').forEach(card => {
-        card.addEventListener('click', (e) => {
-          if (e.target.closest('[data-edit-team]')) return;
-          const id = card.getAttribute('data-pick-team');
-          if (id === setup.team1Id || id === setup.team2Id) return;
-          if (nextTeamSlot === 1) {
-            setup.team1Id = id;
-            nextTeamSlot = 2;
-          } else {
-            setup.team2Id = id;
-            nextTeamSlot = 1;
-          }
-          AudioFX.playTap();
-          renderSetup();
-        });
-      });
-
       container.querySelectorAll('[data-edit-team]').forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -683,7 +696,6 @@
         });
       });
 
-      document.getElementById('addCustomTeamBtn').onclick = () => openTeamModal(null);
       document.getElementById('swapTeamsBtn').onclick = () => {
         const tmp = setup.team1Id;
         setup.team1Id = setup.team2Id;
@@ -862,92 +874,74 @@
   }
 
   function openTeamModal(editId) {
-    const existing = editId ? teams.find(t => t.id === editId) : null;
-    let draft = {
-      name: existing ? existing.name : '',
-      theme: existing ? existing.theme : 'emerald',
-      icon: existing ? existing.icon : 'shield'
-    };
+    const existing = teams.find(t => t.id === editId) ||
+      (liveMatch && liveMatch.team1.id === editId ? liveMatch.team1 : null) ||
+      (liveMatch && liveMatch.team2.id === editId ? liveMatch.team2 : null);
+    if (!existing) return;
 
-    const renderMdl = () => {
-      openModal(
-        '<div class="modal-head">' +
-          '<h3>' + (existing ? 'Edit Team' : 'Add Custom Team') + '</h3>' +
-          '<button class="modal-close" id="tmClose">' + Icons.get('x') + '</button>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:center;margin-bottom:14px">' +
-          Icons.renderAvatar({ name: draft.name || 'TM', theme: draft.theme, icon: draft.icon }, 'xl') +
-        '</div>' +
-        '<label class="field-label">Team Name</label>' +
-        '<input class="input input-lg mb-2" id="tmName" value="' + esc(draft.name) + '" placeholder="e.g. Mumbai Mavericks" maxlength="26">' +
-        '<label class="field-label">Color Theme</label>' +
-        '<div class="color-swatches mb-2">' +
-          Icons.TEAM_THEMES.map(th =>
-            '<button class="swatch ' + (draft.theme === th.id ? 'active' : '') + '" data-sw="' + th.id + '" style="background:' + th.gradient + '" aria-label="' + th.id + '"></button>'
-          ).join('') +
-        '</div>' +
-        '<label class="field-label">Badge Icon</label>' +
-        '<div class="chip-grid mb-2">' +
-          Icons.TEAM_ICON_OPTIONS.map(ic =>
-            '<button class="pick-chip ' + (draft.icon === ic ? 'active' : '') + '" data-ic="' + ic + '" style="padding:10px 12px;display:inline-flex">' + Icons.get(ic) + '</button>'
-          ).join('') +
-        '</div>' +
-        '<div class="row mt-2">' +
-          (existing && teams.length > 2 ? '<button class="btn btn-danger" id="tmDelete">' + Icons.get('trash') + '</button>' : '') +
-          '<button class="btn btn-primary btn-block" id="tmSave">' + (existing ? 'Save Changes' : 'Create Team') + '</button>' +
-        '</div>'
-      );
+    openModal(
+      '<div class="modal-head">' +
+        '<h3>Edit Team Name</h3>' +
+        '<button class="modal-close" id="tmClose">' + Icons.get('x') + '</button>' +
+      '</div>' +
+      '<label class="field-label">Team Name</label>' +
+      '<input type="text" class="input input-lg mb-2" id="tmName" value="' + esc(existing.name) + '" placeholder="Enter team name" maxlength="26" autocomplete="off">' +
+      '<div class="row mt-2">' +
+        '<button class="btn btn-secondary" style="flex:1" id="tmCancel">Cancel</button>' +
+        '<button class="btn btn-primary" style="flex:1.4" id="tmSave">Save</button>' +
+      '</div>'
+    );
 
-      const nameInp = document.getElementById('tmName');
-      nameInp.addEventListener('input', () => { draft.name = nameInp.value; });
-      document.getElementById('tmClose').onclick = closeModal;
+    const nameInp = document.getElementById('tmName');
+    setTimeout(() => { nameInp.focus(); nameInp.select(); }, 60);
 
-      document.querySelectorAll('[data-sw]').forEach(b => {
-        b.onclick = () => { draft.theme = b.getAttribute('data-sw'); renderMdl(); };
-      });
-      document.querySelectorAll('[data-ic]').forEach(b => {
-        b.onclick = () => { draft.icon = b.getAttribute('data-ic'); renderMdl(); };
-      });
-
-      const delBtn = document.getElementById('tmDelete');
-      if (delBtn) {
-        delBtn.onclick = () => {
-          teams = teams.filter(t => t.id !== existing.id);
-          Store.saveTeams(teams);
-          if (setup.team1Id === existing.id) setup.team1Id = teams[0].id;
-          if (setup.team2Id === existing.id) setup.team2Id = (teams[1] || teams[0]).id;
-          closeModal();
-          renderSetup();
-          FX.showToast('Team deleted');
-        };
+    const saveFn = () => {
+      const clean = nameInp.value.trim();
+      if (!clean) {
+        FX.showToast('Team name cannot be empty', 'warn');
+        nameInp.focus();
+        return;
       }
 
-      document.getElementById('tmSave').onclick = () => {
-        const clean = nameInp.value.trim();
-        if (!clean) { FX.showToast('Please enter a team name', 'warn'); return; }
-        if (existing) {
-          existing.name = clean;
-          existing.theme = draft.theme;
-          existing.icon = draft.icon;
-        } else {
-          const newTeam = {
-            id: 'team_custom_' + Date.now(),
-            name: clean,
-            theme: draft.theme,
-            icon: draft.icon,
-            custom: true
-          };
-          teams.push(newTeam);
-          setup.team2Id = newTeam.id;
-        }
+      // Update global default teams list (Team A / Team B)
+      const master = teams.find(t => t.id === existing.id);
+      if (master) {
+        master.name = clean;
         Store.saveTeams(teams);
-        closeModal();
-        renderSetup();
-        FX.showToast(existing ? 'Team updated!' : 'Custom team added!', 'success');
-      };
+      }
+
+      // Also update live match everywhere (scoreboard, innings, toss, result)
+      if (liveMatch && (liveMatch.team1.id === existing.id || liveMatch.team2.id === existing.id)) {
+        Engine.renameTeam(liveMatch, existing.id, clean);
+        persistLive();
+      }
+
+      // If toss winner was edited before launching match
+      if (tossDraft && tossDraft.winnerId === existing.id) {
+        tossDraft.winnerName = clean;
+      }
+
+      closeModal();
+      updateTopbar(currentScreen);
+      if (currentScreen === 'setup') renderSetup();
+      else if (currentScreen === 'toss') renderToss();
+      else if (currentScreen === 'live') renderLive();
+      else if (currentScreen === 'openers') renderOpeners();
+      else if (currentScreen === 'break') renderBreak();
+      else if (currentScreen === 'result') renderResult();
+      else if (currentScreen === 'scorecard') renderScorecard();
+      else if (currentScreen === 'overs') renderOvers();
+      else if (currentScreen === 'home') renderHome();
+
+      FX.showToast('Team name updated to "' + clean + '"', 'success');
     };
 
-    renderMdl();
+    document.getElementById('tmClose').onclick = closeModal;
+    document.getElementById('tmCancel').onclick = closeModal;
+    document.getElementById('tmSave').onclick = saveFn;
+    nameInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveFn(); }
+    });
   }
 
   /* ============================================================================
@@ -1030,12 +1024,31 @@
 
   function startTossFlow() {
     tossDraft = {
+      standalone: false,
       style: 'heads-tails',
       metal: 'gold',
       callerIndex: 1,
       call: 'A', // 'A' or 'B'
       flipping: false,
       landed: null, // 'A' or 'B'
+      resultLabel: null,
+      winnerId: null,
+      winnerName: null,
+      decision: null
+    };
+    navigate('toss');
+  }
+
+  function startStandaloneToss() {
+    tossDraft = {
+      standalone: true,
+      style: tossDraft.style && TOSS_STYLES[tossDraft.style] ? tossDraft.style : 'heads-tails',
+      metal: tossDraft.metal === 'silver' ? 'silver' : 'gold',
+      callerIndex: 1,
+      call: 'A',
+      flipping: false,
+      landed: null,
+      resultLabel: null,
       winnerId: null,
       winnerName: null,
       decision: null
@@ -1045,16 +1058,18 @@
 
   function renderToss() {
     const container = document.getElementById('screen-toss');
+    const isStandalone = Boolean(tossDraft.standalone);
     const t1 = getTeamById(setup.team1Id);
     const t2 = getTeamById(setup.team2Id);
     const caller = tossDraft.callerIndex === 1 ? t1 : t2;
     const st = TOSS_STYLES[tossDraft.style] || TOSS_STYLES['heads-tails'];
     const metalClass = tossDraft.metal === 'silver' ? 'metal-silver' : 'metal-gold';
+    const hasResult = isStandalone ? Boolean(tossDraft.resultLabel) : Boolean(tossDraft.winnerId);
 
     let bodyStateClass = 'idle-tilt';
     if (tossDraft.flipping) {
       bodyStateClass = tossDraft.landed === 'A' ? 'flip-to-a' : 'flip-to-b';
-    } else if (tossDraft.winnerId) {
+    } else if (hasResult) {
       bodyStateClass = (tossDraft.landed === 'B' ? 'show-side-b ' : '') + 'settled';
     }
 
@@ -1063,19 +1078,25 @@
     const isBusy = tossDraft.flipping;
 
     container.innerHTML =
-      '<div class="toss-stage">' +
+      '<div class="toss-stage' + (isStandalone ? ' toss-standalone' : '') + '">' +
         '<div class="toss-head-bar">' +
           '<span class="badge badge-gold">' + Icons.get('coin') + ' ' + esc(st.name) + '</span>' +
           '<button class="mini-action" id="tossSoundBtn">' + (settings.soundEnabled ? Icons.get('volumeOn') : Icons.get('volumeOff')) + (settings.soundEnabled ? ' Sound On' : ' Muted') + '</button>' +
         '</div>' +
 
-        '<div class="toss-teams-row">' +
-          '<div class="toss-team-col">' + Icons.renderAvatar(t1, 'md') + '<span>' + esc(t1.name) + '</span></div>' +
-          '<div class="vs-circle">VS</div>' +
-          '<div class="toss-team-col">' + Icons.renderAvatar(t2, 'md') + '<span>' + esc(t2.name) + '</span></div>' +
-        '</div>' +
+        (!isStandalone ? (
+          '<div class="toss-teams-row">' +
+            '<div class="toss-team-col">' + Icons.renderAvatar(t1, 'md') +
+              '<div class="team-inline-edit"><span>' + esc(t1.name) + '</span><button class="team-edit-pencil sm" data-toss-edit="' + esc(t1.id) + '" aria-label="Edit ' + esc(t1.name) + '">' + Icons.get('edit') + '</button></div>' +
+            '</div>' +
+            '<div class="vs-circle">VS</div>' +
+            '<div class="toss-team-col">' + Icons.renderAvatar(t2, 'md') +
+              '<div class="team-inline-edit"><span>' + esc(t2.name) + '</span><button class="team-edit-pencil sm" data-toss-edit="' + esc(t2.id) + '" aria-label="Edit ' + esc(t2.name) + '">' + Icons.get('edit') + '</button></div>' +
+            '</div>' +
+          '</div>'
+        ) : '') +
 
-        (!tossDraft.winnerId ? (
+        (!hasResult ? (
           '<div class="field-label" style="margin-bottom:6px">Choose Coin Style</div>' +
           '<div class="toss-styles-grid">' +
             Object.values(TOSS_STYLES).map(s =>
@@ -1092,17 +1113,19 @@
               '<button class="metal-btn ' + (tossDraft.metal === 'gold' ? 'active' : '') + '" id="metalGold" ' + (isBusy ? 'disabled' : '') + '><span class="metal-dot gold"></span>Gold</button>' +
               '<button class="metal-btn ' + (tossDraft.metal === 'silver' ? 'active' : '') + '" id="metalSilver" ' + (isBusy ? 'disabled' : '') + '><span class="metal-dot silver"></span>Silver</button>' +
             '</div>' +
-            '<div class="caller-select" style="margin-bottom:12px">' +
-              '<button class="caller-btn ' + (tossDraft.callerIndex === 1 ? 'active' : '') + '" id="caller1" ' + (isBusy ? 'disabled' : '') + '>' + esc(t1.name) + '</button>' +
-              '<button class="caller-btn ' + (tossDraft.callerIndex === 2 ? 'active' : '') + '" id="caller2" ' + (isBusy ? 'disabled' : '') + '>' + esc(t2.name) + '</button>' +
-            '</div>' +
+            (!isStandalone ? (
+              '<div class="caller-select" style="margin-bottom:12px">' +
+                '<button class="caller-btn ' + (tossDraft.callerIndex === 1 ? 'active' : '') + '" id="caller1" ' + (isBusy ? 'disabled' : '') + '>' + esc(t1.name) + '</button>' +
+                '<button class="caller-btn ' + (tossDraft.callerIndex === 2 ? 'active' : '') + '" id="caller2" ' + (isBusy ? 'disabled' : '') + '>' + esc(t2.name) + '</button>' +
+              '</div>'
+            ) : '') +
           '</div>'
         ) : '') +
 
         '<div class="coin-arena">' +
-          '<div class="coin-glow ' + (tossDraft.metal === 'silver' ? 'silver' : '') + (tossDraft.winnerId ? ' burst' : '') + '"></div>' +
+          '<div class="coin-glow ' + (tossDraft.metal === 'silver' ? 'silver' : '') + (hasResult ? ' burst' : '') + '"></div>' +
           '<div class="coin-shadow ' + (isBusy ? 'anim-shadow' : '') + '"></div>' +
-          '<div class="coin-flight-wrap ' + (isBusy ? 'toss-anim' : '') + '">' +
+          '<div class="coin-flight-wrap ' + (isBusy ? 'toss-anim' : (!hasResult ? 'coin-tap' : '')) + '" id="coinTapTarget">' +
             '<div class="coin-body ' + metalClass + ' ' + bodyStateClass + '">' +
               buildCoinSlicesHtml() +
               '<div class="coin-face coin-face-a">' +
@@ -1119,34 +1142,52 @@
           '</div>' +
         '</div>' +
 
-        (!tossDraft.winnerId ? (
-          '<div class="field-label" style="margin-bottom:6px">' + esc(caller.name) + ' calls:</div>' +
-          '<div class="ht-grid">' +
-            '<button class="ht-btn ' + (tossDraft.call === 'A' ? 'active' : '') + '" id="pickSideA" ' + (isBusy ? 'disabled' : '') + '>' +
-              '<span>' + esc(st.sideA.label) + '</span>' +
-              '<small>' + esc(st.sideA.sub) + '</small>' +
-            '</button>' +
-            '<button class="ht-btn ' + (tossDraft.call === 'B' ? 'active' : '') + '" id="pickSideB" ' + (isBusy ? 'disabled' : '') + '>' +
-              '<span>' + esc(st.sideB.label) + '</span>' +
-              '<small>' + esc(st.sideB.sub) + '</small>' +
-            '</button>' +
-          '</div>' +
+        (!hasResult ? (
+          (!isStandalone ? (
+            '<div class="field-label" style="margin-bottom:6px">' + esc(caller.name) + ' calls:</div>' +
+            '<div class="ht-grid">' +
+              '<button class="ht-btn ' + (tossDraft.call === 'A' ? 'active' : '') + '" id="pickSideA" ' + (isBusy ? 'disabled' : '') + '>' +
+                '<span>' + esc(st.sideA.label) + '</span>' +
+                '<small>' + esc(st.sideA.sub) + '</small>' +
+              '</button>' +
+              '<button class="ht-btn ' + (tossDraft.call === 'B' ? 'active' : '') + '" id="pickSideB" ' + (isBusy ? 'disabled' : '') + '>' +
+                '<span>' + esc(st.sideB.label) + '</span>' +
+                '<small>' + esc(st.sideB.sub) + '</small>' +
+              '</button>' +
+            '</div>'
+          ) : (
+            '<p class="toss-standalone-hint">Tap the coin or press Toss Now</p>'
+          )) +
           '<button class="btn btn-primary btn-lg btn-block" id="flipCoinBtn" ' + (isBusy ? 'disabled' : '') + '>' +
             Icons.get('coin') + (isBusy ? ' Tossing Coin...' : ' TOSS NOW') +
           '</button>' +
-          '<button class="btn btn-ghost btn-sm mt-2" id="skipTossBtn" ' + (isBusy ? 'disabled' : '') + '>Skip Toss (' + esc(t1.name) + ' bats first)</button>'
+          (!isStandalone ? (
+            '<button class="btn btn-ghost btn-sm mt-2" id="skipTossBtn" ' + (isBusy ? 'disabled' : '') + '>Skip Toss (' + esc(t1.name) + ' bats first)</button>'
+          ) : '')
         ) : (
-          '<div class="toss-result-card">' +
-            '<span class="badge badge-gold mb-1">RESULT: ' + esc(landedSideObj.label) + '</span>' +
-            '<div style="display:flex;justify-content:center;margin:10px 0 4px">' + Icons.renderAvatar(tossDraft.winnerId === t1.id ? t1 : t2, 'md') + '</div>' +
-            '<h3>' + esc(tossDraft.winnerName) + ' Won the Toss!</h3>' +
-            '<p class="text-muted" style="margin:0;font-size:12.5px">' + esc(st.name) + ' • ' + esc(caller.name) + ' called ' + esc(calledSideObj.label) + '. Choose to:</p>' +
-            '<div class="decision-grid">' +
-              '<button class="decision-btn" id="chooseBatBtn">' + Icons.get('cricketBat') + '<span>Bat First</span></button>' +
-              '<button class="decision-btn" id="chooseBowlBtn">' + Icons.get('cricketBall') + '<span>Bowl First</span></button>' +
-            '</div>' +
-            '<button class="btn btn-ghost btn-sm mt-2" id="reTossBtn">' + Icons.get('refresh') + ' Toss Again</button>' +
-          '</div>'
+          isStandalone ? (
+            '<div class="toss-result-card">' +
+              '<span class="badge badge-gold mb-1">COIN RESULT</span>' +
+              '<h3 class="standalone-toss-title">' + esc(landedSideObj.label) + '</h3>' +
+              '<p class="text-muted" style="margin:0 0 14px;font-size:12.5px">' + esc(st.name) + ' • ' + esc(landedSideObj.sub) + '</p>' +
+              '<div class="decision-grid">' +
+                '<button class="btn btn-primary btn-block" id="reTossBtn">' + Icons.get('refresh') + ' Toss Again</button>' +
+                '<button class="btn btn-secondary btn-block" id="tossBackHomeBtn">' + Icons.get('home') + ' Home</button>' +
+              '</div>' +
+            '</div>'
+          ) : (
+            '<div class="toss-result-card">' +
+              '<span class="badge badge-gold mb-1">RESULT: ' + esc(landedSideObj.label) + '</span>' +
+              '<div style="display:flex;justify-content:center;margin:10px 0 4px">' + Icons.renderAvatar(tossDraft.winnerId === t1.id ? t1 : t2, 'md') + '</div>' +
+              '<h3>' + esc(tossDraft.winnerName) + ' Won the Toss!</h3>' +
+              '<p class="text-muted" style="margin:0;font-size:12.5px">' + esc(st.name) + ' • ' + esc(caller.name) + ' called ' + esc(calledSideObj.label) + '. Choose to:</p>' +
+              '<div class="decision-grid">' +
+                '<button class="decision-btn" id="chooseBatBtn">' + Icons.get('cricketBat') + '<span>Bat First</span></button>' +
+                '<button class="decision-btn" id="chooseBowlBtn">' + Icons.get('cricketBall') + '<span>Bowl First</span></button>' +
+              '</div>' +
+              '<button class="btn btn-ghost btn-sm mt-2" id="reTossBtn">' + Icons.get('refresh') + ' Toss Again</button>' +
+            '</div>'
+          )
         )) +
       '</div>';
 
@@ -1155,7 +1196,36 @@
       renderToss();
     };
 
-    if (!tossDraft.winnerId) {
+    container.querySelectorAll('[data-toss-edit]').forEach(btn => {
+      btn.onclick = () => {
+        if (!isBusy) openTeamModal(btn.getAttribute('data-toss-edit'));
+      };
+    });
+
+    if (!hasResult) {
+      const triggerFlip = () => {
+        if (tossDraft.flipping) return;
+        const resultSide = getFairCoinResult(); // 'A' or 'B'
+        tossDraft.flipping = true;
+        tossDraft.landed = resultSide;
+        AudioFX.playCoinFlip();
+        renderToss();
+
+        setTimeout(() => {
+          tossDraft.flipping = false;
+          const sideObj = resultSide === 'B' ? st.sideB : st.sideA;
+          if (isStandalone) {
+            tossDraft.resultLabel = sideObj.label;
+          } else {
+            const winner = (resultSide === tossDraft.call) ? caller : (tossDraft.callerIndex === 1 ? t2 : t1);
+            tossDraft.winnerId = winner.id;
+            tossDraft.winnerName = winner.name;
+          }
+          FX.celebrateTossWin();
+          renderToss();
+        }, 2900);
+      };
+
       container.querySelectorAll('[data-toss-style]').forEach(btn => {
         btn.onclick = () => {
           if (tossDraft.flipping) return;
@@ -1167,29 +1237,28 @@
       });
       document.getElementById('metalGold').onclick = () => { if (!isBusy) { tossDraft.metal = 'gold'; renderToss(); } };
       document.getElementById('metalSilver').onclick = () => { if (!isBusy) { tossDraft.metal = 'silver'; renderToss(); } };
-      document.getElementById('caller1').onclick = () => { if (!isBusy) { tossDraft.callerIndex = 1; renderToss(); } };
-      document.getElementById('caller2').onclick = () => { if (!isBusy) { tossDraft.callerIndex = 2; renderToss(); } };
-      document.getElementById('pickSideA').onclick = () => { if (!isBusy) { tossDraft.call = 'A'; AudioFX.playTap(); renderToss(); } };
-      document.getElementById('pickSideB').onclick = () => { if (!isBusy) { tossDraft.call = 'B'; AudioFX.playTap(); renderToss(); } };
-      document.getElementById('skipTossBtn').onclick = () => { if (!isBusy) launchMatch(null); };
+      const caller1El = document.getElementById('caller1');
+      const caller2El = document.getElementById('caller2');
+      if (caller1El) caller1El.onclick = () => { if (!isBusy) { tossDraft.callerIndex = 1; renderToss(); } };
+      if (caller2El) caller2El.onclick = () => { if (!isBusy) { tossDraft.callerIndex = 2; renderToss(); } };
+      const pickA = document.getElementById('pickSideA');
+      const pickB = document.getElementById('pickSideB');
+      if (pickA) pickA.onclick = () => { if (!isBusy) { tossDraft.call = 'A'; AudioFX.playTap(); renderToss(); } };
+      if (pickB) pickB.onclick = () => { if (!isBusy) { tossDraft.call = 'B'; AudioFX.playTap(); renderToss(); } };
+      const skipBtn = document.getElementById('skipTossBtn');
+      if (skipBtn) skipBtn.onclick = () => { if (!isBusy) launchMatch(null); };
 
-      document.getElementById('flipCoinBtn').onclick = () => {
-        if (tossDraft.flipping) return;
-        const resultSide = getFairCoinResult(); // 'A' or 'B'
-        tossDraft.flipping = true;
-        tossDraft.landed = resultSide;
-        AudioFX.playCoinFlip();
+      const coinTap = document.getElementById('coinTapTarget');
+      if (coinTap) coinTap.onclick = triggerFlip;
+      document.getElementById('flipCoinBtn').onclick = triggerFlip;
+    } else if (isStandalone) {
+      document.getElementById('reTossBtn').onclick = () => {
+        tossDraft.landed = null;
+        tossDraft.resultLabel = null;
+        tossDraft.flipping = false;
         renderToss();
-
-        setTimeout(() => {
-          tossDraft.flipping = false;
-          const winner = (resultSide === tossDraft.call) ? caller : (tossDraft.callerIndex === 1 ? t2 : t1);
-          tossDraft.winnerId = winner.id;
-          tossDraft.winnerName = winner.name;
-          FX.celebrateTossWin();
-          renderToss();
-        }, 2900);
       };
+      document.getElementById('tossBackHomeBtn').onclick = () => navigate('home');
     } else {
       const saveTossObj = (decision) => ({
         style: st.id,
@@ -1403,7 +1472,7 @@
       '<div class="chase-card">' +
         '<div class="chase-headline">' +
           '<span>TARGET <strong>' + chase.target + '</strong></span>' +
-          '<span>Need <strong>' + chase.runsReq + '</strong> off <strong>' + chase.ballsRem + '</strong> balls</span>' +
+          '<span>Need <strong>' + chase.runsReq + '</strong> off <strong>' + chase.ballsRem + '</strong>b <span class="chase-rrr-inline">• RRR <strong class="text-gold">' + chase.rrr + '</strong></span></span>' +
         '</div>' +
         '<div class="chase-stats">' +
           '<div class="chase-stat"><span>Target</span><b>' + chase.target + '</b></div>' +
@@ -1478,8 +1547,11 @@
       '</div>'
     ) : '';
 
+    const prevOver = (inn.overs && inn.overs.length > 0) ? inn.overs[inn.overs.length - 1] : null;
+    const layoutModeCls = liveMatch.usePlayers ? 'has-players' : 'is-quick-live';
+
     container.innerHTML =
-      '<div class="live-layout">' +
+      '<div class="live-layout ' + layoutModeCls + '">' +
         '<div class="live-col-left">' +
           '<div class="scoreboard-card">' +
             '<div class="sb-top-row">' +
@@ -1494,7 +1566,7 @@
               '<div class="sb-team batting">' +
                 Icons.renderAvatar(inn.battingTeam, 'md') +
                 '<div class="sb-team-meta">' +
-                  '<div class="sb-team-name">' + esc(inn.battingTeam.name) + '</div>' +
+                  '<div class="team-inline-edit"><span class="sb-team-name">' + esc(inn.battingTeam.name) + '</span><button class="team-edit-pencil sm" data-live-edit-team="' + esc(inn.battingTeam.id) + '" aria-label="Edit ' + esc(inn.battingTeam.name) + '">' + Icons.get('edit') + '</button></div>' +
                   '<div class="sb-team-role">● Batting</div>' +
                 '</div>' +
               '</div>' +
@@ -1502,7 +1574,7 @@
               '<div class="sb-team bowling">' +
                 Icons.renderAvatar(inn.bowlingTeam, 'md') +
                 '<div class="sb-team-meta">' +
-                  '<div class="sb-team-name">' + esc(inn.bowlingTeam.name) + '</div>' +
+                  '<div class="team-inline-edit right"><button class="team-edit-pencil sm" data-live-edit-team="' + esc(inn.bowlingTeam.id) + '" aria-label="Edit ' + esc(inn.bowlingTeam.name) + '">' + Icons.get('edit') + '</button><span class="sb-team-name">' + esc(inn.bowlingTeam.name) + '</span></div>' +
                   '<div class="sb-team-role">Bowling</div>' +
                 '</div>' +
               '</div>' +
@@ -1528,12 +1600,23 @@
 
           '<div class="current-over-card">' +
             '<div class="co-head">' +
-              '<span>OVER <strong>' + co.number + '</strong> ' + (co.bowlerName ? '• ' + esc(co.bowlerName) : '') + '</span>' +
-              '<span class="mono"><strong>' + co.runs + '</strong> runs</span>' +
+              '<div class="co-title-wrap">' +
+                '<span class="co-ov-badge">OVER ' + co.number + '</span>' +
+                (co.bowlerName ? '<span class="co-bowler">' + esc(co.bowlerName) + '</span>' : '') +
+              '</div>' +
+              '<span class="co-runs-pill mono"><strong>' + co.runs + '</strong> ' + (co.runs === 1 ? 'run' : 'runs') + '</span>' +
             '</div>' +
             '<div class="ball-strip">' +
-              (co.deliveries.length ? co.deliveries.map(d => renderBallPill(d)).join('') : '<span class="text-muted" style="font-size:12.5px">Waiting for first ball of the over...</span>') +
+              (co.deliveries.length
+                ? co.deliveries.map((d, i) => renderBallPill(d, i === co.deliveries.length - 1 ? 'latest' : '')).join('')
+                : '<span class="text-muted co-waiting">Waiting for first ball...</span>') +
             '</div>' +
+            (prevOver ? (
+              '<button class="co-prev-row" id="coPrevOverBtn" type="button">' +
+                '<span>Prev Over <strong>OV ' + prevOver.number + '</strong> • ' + prevOver.runs + ' runs' + (prevOver.wickets ? ' • ' + prevOver.wickets + 'W' : '') + '</span>' +
+                '<span class="co-prev-link">History ' + Icons.get('chevronRight') + '</span>' +
+              '</button>'
+            ) : '') +
           '</div>' +
 
           playersHtml +
@@ -1551,7 +1634,7 @@
             buildKeypadHtml(inn, canScore) +
           '</div>' +
 
-          '<div class="row" style="gap:8px">' +
+          '<div class="live-shortcuts-row">' +
             '<button class="btn btn-secondary btn-sm" style="flex:1" id="quickOpenOvers">' + Icons.get('layers') + ' Over History</button>' +
             '<button class="btn btn-secondary btn-sm" style="flex:1" id="quickOpenCard">' + Icons.get('clipboard') + ' Scorecard</button>' +
             '<button class="btn btn-secondary btn-sm" id="quickCustomizeBtns" title="Customize Buttons">' + Icons.get('sliders') + '</button>' +
@@ -1651,6 +1734,9 @@
     document.getElementById('liveEditOversBtn').onclick = openEditOversModal;
     const mwChip = document.getElementById('liveEditMaxWktChip');
     if (mwChip) mwChip.onclick = openEditMaxWicketsModal;
+    container.querySelectorAll('[data-live-edit-team]').forEach(btn => {
+      btn.onclick = () => openTeamModal(btn.getAttribute('data-live-edit-team'));
+    });
     document.getElementById('quickOpenOvers').onclick = () => { oversTab = liveMatch.currentInningsNumber; navigate('overs'); };
     document.getElementById('quickOpenCard').onclick = () => { scorecardTab = liveMatch.currentInningsNumber; navigate('scorecard'); };
 
@@ -1666,6 +1752,9 @@
 
     const chgBowlerBtn = document.getElementById('changeBowlerBtn');
     if (chgBowlerBtn) chgBowlerBtn.onclick = () => openBowlerPickerModal(false);
+
+    const prevOvBtn = document.getElementById('coPrevOverBtn');
+    if (prevOvBtn) prevOvBtn.onclick = () => { oversTab = liveMatch.currentInningsNumber; navigate('overs'); };
 
     const mgBatBtn = document.getElementById('manageBatSquadBtn');
     if (mgBatBtn) mgBatBtn.onclick = () => openLiveSquadModal(inn.battingTeam.id);
@@ -2676,6 +2765,50 @@
     renderMdl();
   }
 
+  function openPrivacyPolicyModal() {
+    openModal(
+      '<div class="modal-head">' +
+        '<h3>Privacy Policy – 7 Cricket</h3>' +
+        '<button class="modal-close" id="ppClose">' + Icons.get('x') + '</button>' +
+      '</div>' +
+      '<div class="pp-meta">' +
+        '<span class="badge badge-gold">Last Updated: December 24, 2026</span>' +
+        '<p>7 Cricket respects your privacy.</p>' +
+      '</div>' +
+      '<div class="pp-list">' +
+        '<div class="pp-section">' +
+          '<h4>1. Data Storage</h4>' +
+          '<p>7 Cricket stores match information, team names, scores, match history and application settings locally in your browser using LocalStorage.</p>' +
+        '</div>' +
+        '<div class="pp-section">' +
+          '<h4>2. No Personal Data Collection</h4>' +
+          '<p>We do not collect personal information, require user registration, or maintain user accounts.</p>' +
+        '</div>' +
+        '<div class="pp-section">' +
+          '<h4>3. No Data Sharing</h4>' +
+          '<p>Your locally stored match information is not transmitted to our servers or shared with third parties.</p>' +
+        '</div>' +
+        '<div class="pp-section">' +
+          '<h4>4. Data Control</h4>' +
+          '<p>You can clear your browser\'s LocalStorage at any time. Please note that clearing browser data may permanently delete your saved matches and settings.</p>' +
+        '</div>' +
+        '<div class="pp-section">' +
+          '<h4>5. Data Security</h4>' +
+          '<p>Your match data remains within your browser\'s local storage. We do not maintain a separate backup of this information.</p>' +
+        '</div>' +
+        '<div class="pp-section">' +
+          '<h4>6. Contact</h4>' +
+          '<p>For privacy-related questions, please contact us via <a href="https://shyamvachhani.com" target="_blank" rel="noopener noreferrer">shyamvachhani.com</a>.</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="row mt-3">' +
+        '<button class="btn btn-primary" style="flex:1" id="ppDoneBtn">Done</button>' +
+      '</div>'
+    );
+    document.getElementById('ppClose').onclick = closeModal;
+    document.getElementById('ppDoneBtn').onclick = closeModal;
+  }
+
   function openMatchInfoModal() {
     if (!liveMatch) return;
     const inn = Engine.getCurrentInnings(liveMatch);
@@ -2731,6 +2864,7 @@
         '<button class="btn btn-secondary btn-block" id="msEditMaxWkt" style="justify-content:flex-start">' + Icons.get('edit') + ' Edit Max Wickets (' + (inn ? inn.maxWickets : 10) + ' Wickets)</button>' +
         '<button class="btn btn-secondary btn-block" id="msSound" style="justify-content:flex-start">' + (settings.soundEnabled ? Icons.get('volumeOn') : Icons.get('volumeOff')) + ' Sound Effects: ' + (settings.soundEnabled ? 'ON' : 'MUTED') + '</button>' +
         '<button class="btn btn-secondary btn-block" id="msInfo" style="justify-content:flex-start">' + Icons.get('info') + ' Match Information</button>' +
+        '<button class="btn btn-secondary btn-block" id="msPrivacy" style="justify-content:flex-start">' + Icons.get('shield') + ' Privacy Policy</button>' +
         (liveMatch.usePlayers && liveMatch.phase === 'live' ? (
           '<div class="divider" style="margin:4px 0"></div>' +
           '<button class="btn btn-secondary btn-block" id="msChangeBat" style="justify-content:flex-start">' + Icons.get('edit') + ' Change Striker / Non-Striker</button>' +
@@ -2762,6 +2896,7 @@
     document.getElementById('msEditMaxWkt').onclick = () => { closeModal(); openEditMaxWicketsModal(); };
     document.getElementById('msSound').onclick = () => { toggleSound(); closeModal(); openMatchSettingsModal(); };
     document.getElementById('msInfo').onclick = () => { closeModal(); openMatchInfoModal(); };
+    document.getElementById('msPrivacy').onclick = () => { closeModal(); openPrivacyPolicyModal(); };
 
     const msSq = document.getElementById('msManageSquads');
     if (msSq) msSq.onclick = () => { closeModal(); openLiveSquadModal(liveMatch.team1.id); };

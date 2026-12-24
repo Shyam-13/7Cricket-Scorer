@@ -57,12 +57,8 @@
   const TEAM_ICON_OPTIONS = ['shield', 'crown', 'flame', 'star', 'zap', 'target', 'trophy'];
 
   const DEFAULT_TEAMS = [
-    { id: 'team_sg', name: 'Super Giants',      theme: 'emerald', icon: 'shield', custom: false },
-    { id: 'team_kc', name: 'King of Cricket',   theme: 'gold',    icon: 'crown',  custom: false },
-    { id: 'team_dp', name: 'Dangerous Players', theme: 'crimson', icon: 'flame',  custom: false },
-    { id: 'team_rs', name: 'Royal Strikers',    theme: 'cyan',    icon: 'star',   custom: false },
-    { id: 'team_tk', name: 'Thunder Kings',     theme: 'violet',  icon: 'zap',    custom: false },
-    { id: 'team_ph', name: 'Power Hitters',     theme: 'lime',    icon: 'target', custom: false }
+    { id: 'team_a', name: 'Team A', theme: 'emerald', icon: 'shield', custom: false },
+    { id: 'team_b', name: 'Team B', theme: 'cyan',    icon: 'star',   custom: false }
   ];
 
   function get(name) {
